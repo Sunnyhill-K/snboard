@@ -993,13 +993,13 @@ var SNB = (function(){
   async function pwKey(pw, salt, iter){ var b = await crypto.subtle.importKey('raw', te.encode(pw), 'PBKDF2', false, ['deriveBits']);
     return aes(await crypto.subtle.deriveBits({name: 'PBKDF2', hash: 'SHA-256', salt: salt, iterations: iter}, b, 256)); }
   function save(){ try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e) {} }
-  async function arm(){ K = await aes(ub64(S.k)); M = S.m ? await aes(ub64(S.m)) : null; }
+  async function arm(){ K = S.k ? await aes(ub64(S.k)) : null; M = S.m ? await aes(ub64(S.m)) : null; }
   async function readTok(cfg){ if (!M || !cfg.tok) return; try { S.tok = td.decode(await open(M, ub64(cfg.tok.ct))); save(); } catch(e) {} }
   async function config(){
     if (!LOCAL) { try { var r = await fetch(API + 'config.json?ref=data&t=' + Date.now(), {cache: 'no-store'}); if (r.ok) return JSON.parse(td.decode(ub64((await r.json()).content))); } catch(e) {} }
     var s = await fetch('config.json?v=' + Date.now(), {cache: 'no-store'}); if (!s.ok) throw new Error('config ' + s.status); return s.json(); }
   async function resume(){ try { var s = JSON.parse(localStorage.getItem(KEY) || 'null');
-      if (!s || !s.k || !s.id || (s.role !== 'admin' && s.role !== 'viewer' && s.role !== 'review')) return false; S = s; await arm();
+      if (!s || !(s.k || s.ks) || !s.id || (s.role !== 'admin' && s.role !== 'viewer' && s.role !== 'review')) return false; S = s; await arm();
       if (S.role === 'admin' && !S.tok) { try { await readTok(await config()); } catch(x) {} }
       return true; } catch(e) { return false; } }
   async function unlock(cfg, id, pw){
@@ -1042,7 +1042,16 @@ var SNB = (function(){
     S = role === 'review' ? {id: id || '감수자', role: 'review', k: S.k, m: null, tok: null} : {id: 'sonnim', role: 'viewer', k: S.k, m: null, tok: null}; save(); return true; }
   function backAdmin(){ try { var a = localStorage.getItem(STASH); if (!a) return false; localStorage.setItem(KEY, a); localStorage.removeItem(STASH); return true; } catch(e) { return false; } }
   function peeking(){ try { return !!localStorage.getItem(STASH); } catch(e) { return false; } }
+  // 골라 준 작품만 보는 사람(쑤닐홈 「사람과 권한」 연 것만, 1.1): 공개한 작품마다 따로 잠근 e.bin 에서 받은 열쇠(S.ks)로 풀리는 것만 모은다. 작품의 열쇠 = HMAC(HMAC(메모 열쇠,'e'), 작품 이름). snboard.py 의 part_index 와 같은 셈이다. 하나를 고치면 둘 다
+  async function hm(k, t){ return new Uint8Array(await crypto.subtle.sign('HMAC', await crypto.subtle.importKey('raw', k, {name: 'HMAC', hash: 'SHA-256'}, false, ['sign']), te.encode(t))); }
+  async function etag(k){ return Array.from((await hm(k, 'tag')).subarray(0, 12), function(b){ return ('0' + b.toString(16)).slice(-2); }).join(''); }
+  async function part(){ var r = await fetch('e.bin?v=' + Date.now(), {cache: 'no-store'}); if (!r.ok) throw new Error('index ' + r.status); var E = await r.json(), D = {stamp: E.stamp, pieces: [], works: []};
+    for (var n in S.ks) { var k = ub64(S.ks[n]), x = E.w[await etag(k)]; if (!x) continue; var d = JSON.parse(td.decode(await open(await aes(k), ub64(x)))); D.works.push(d.w); D.pieces = D.pieces.concat(d.p); }
+    D.works.sort(function(a, b){ var x = a.edited || '', y = b.edited || ''; return x < y ? 1 : x > y ? -1 : 0; }); return D; }
+  async function partOut(view){ var e = await hm(ub64(S.m), 'e'), w = {}; for (var i = 0; i < (view.works || []).length; i++) { var o = view.works[i], k = await hm(e, o.key);
+      w[await etag(k)] = b64(await seal(await aes(k), te.encode(JSON.stringify({w: o, p: view.pieces.filter(function(p){ return o.items.indexOf(p.slug) >= 0; })})))); } return te.encode(JSON.stringify({stamp: view.stamp, w: w})); }
   async function index(){
+    if (S.ks) return part();
     if (M) { try { var a = await fetch('a.bin?v=' + Date.now(), {cache: 'no-store'}); if (a.ok) return JSON.parse(td.decode(await open(M, await a.arrayBuffer()))); } catch(e) {} }
     var r = await fetch('i.bin?v=' + Date.now(), {cache: 'no-store'}); if (!r.ok) throw new Error('index ' + r.status);
     return JSON.parse(td.decode(await open(K, await r.arrayBuffer()))); }
@@ -1133,6 +1142,7 @@ var SNB = (function(){
     await putFile('pub.bin', 'data', await seal(M, te.encode(JSON.stringify(pub))), 'publish');
     var view = viewIndex(stamp, raw, pub, works);
     await putFile('i.bin', 'site', await seal(K, te.encode(JSON.stringify(view))), 'publish');
+    if (view.works) await putFile('e.bin', 'site', await partOut(view), 'publish');
     return pub; }
   async function reqGet(){ var r = await fetch(API + 'req.bin?ref=data&t=' + Date.now(), {headers: S.tok ? hdr() : {'Accept': 'application/vnd.github+json'}, cache: 'no-store'});
     if (S.tok) chk(r); if (r.status === 404) return {}; if (!r.ok) throw new Error('req ' + r.status);
