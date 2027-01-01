@@ -631,7 +631,6 @@ body.portal{margin:0; padding:0; height:100vh; height:100dvh; overflow:hidden}
   .pt-head.sh .pt-tools{gap:4px}
   .pt-head.sh .pt-dd>summary, .pt-head.sh .pt-seg button, .pt-head.sh .pt-link{padding:6px 7px}
   .pt-head.sh .pt-dd>summary::after{content:"▾"; margin-left:2px; font-size:10px}
-  /* 짧은 단추와 줄은 꺾이지 않게(27-01-01 쑤닐님 「한 줄로 나와야 되는 부분들이 … 꼭 줄 바꿈이 될 때가 있으니까」). 갈래 단추는 옆으로 밀고, 통계는 세 칸씩 두 줄 */
   .wkinds{flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; margin-right:-14px; padding-right:14px} .wkinds::-webkit-scrollbar{display:none} .wkinds button{flex:none; white-space:nowrap}
   .wk-t{white-space:nowrap}
   .pt-pane{padding:18px 14px 56px}
@@ -646,7 +645,6 @@ body.viewer .pt-vstamp .s{display:none}
 body.viewer .pt-vlock{display:inline; margin-left:12px}
 
 @media (max-width:899px){body.viewer .pt-top{flex-wrap:wrap; row-gap:2px} body.viewer .pt-vstamp{order:10; flex-basis:100%; margin-left:0; font-size:11.5px}
-  /* 손님과 감수자: 윗줄 = 화면 이름, 업데이트, 비번, 로그아웃. 아랫줄 = 콘텐츠 선택 한 줄을 다 써서 제목이 안 잘리게(27-01-01. 전에는 제목이 「01⋯」로 잘렸다) */
   body.viewer .pt-top{row-gap:5px} body.viewer .pt-vstamp{order:0; flex:1 1 0; min-width:0; overflow:hidden; text-overflow:ellipsis} body.viewer .pt-top .pkbtn{order:10; flex:1 0 100%} body.viewer .pt-vlock{margin-left:6px; white-space:nowrap}
   .rv-mbt{display:grid; grid-template-columns:1fr 1fr; gap:8px} .rv-mbt .lk{justify-self:end; white-space:nowrap}
   .pt-top .pkbtn{overflow:hidden} .pt-link .l, .pt-chip .l{display:none} .pt-link .s, .pt-chip .s{display:inline}}
