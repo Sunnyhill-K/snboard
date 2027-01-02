@@ -937,7 +937,7 @@ var SNB = (function(){
     S = role === 'review' ? {id: id || '감수자', role: 'review', k: S.k, m: null, tok: null} : {id: 'sonnim', role: 'viewer', k: S.k, m: null, tok: null}; save(); return true; }
   function backAdmin(){ try { var a = localStorage.getItem(STASH); if (!a) return false; localStorage.setItem(KEY, a); localStorage.removeItem(STASH); return true; } catch(e) { return false; } }
   function peeking(){ try { return !!localStorage.getItem(STASH); } catch(e) { return false; } }
-  // 골라 준 작품만 보는 사람(쑤닐홈 「사람과 권한」 연 것만, 1.1): 공개한 작품마다 따로 잠근 e.bin 에서 받은 열쇠(S.ks)로 풀리는 것만 모은다. 작품의 열쇠 = HMAC(HMAC(메모 열쇠,'e'), 작품 이름). snboard.py 의 part_index 와 같은 셈이다. 하나를 고치면 둘 다
+  // 골라 준 작품만 보는 사람(쑤닐홈 「콘텐츠별 권한」, 1.1): 공개한 작품마다 따로 잠근 e.bin 에서 받은 열쇠(S.ks)로 풀리는 것만 모은다. 작품의 열쇠 = HMAC(HMAC(메모 열쇠,'e'), 작품 이름). snboard.py 의 part_index 와 같은 셈이다. 하나를 고치면 둘 다
   async function hm(k, t){ return new Uint8Array(await crypto.subtle.sign('HMAC', await crypto.subtle.importKey('raw', k, {name: 'HMAC', hash: 'SHA-256'}, false, ['sign']), te.encode(t))); }
   async function etag(k){ return Array.from((await hm(k, 'tag')).subarray(0, 12), function(b){ return ('0' + b.toString(16)).slice(-2); }).join(''); }
   async function part(){ var r = await fetch('e.bin?v=' + Date.now(), {cache: 'no-store'}); if (!r.ok) throw new Error('index ' + r.status); var E = await r.json(), D = {stamp: E.stamp, pieces: [], works: []};
@@ -1038,6 +1038,7 @@ var SNB = (function(){
     var view = viewIndex(stamp, raw, pub, works);
     await putFile('i.bin', 'site', await seal(K, te.encode(JSON.stringify(view))), 'publish');
     if (view.works) await putFile('e.bin', 'site', await partOut(view), 'publish');
+    if (view.works && window.SSO && SSO.cat) SSO.cat('snboard', view.works.map(function(w){ return w.key; }));
     return pub; }
   async function reqGet(){ var r = await fetch(API + 'req.bin?ref=data&t=' + Date.now(), {headers: S.tok ? hdr() : {'Accept': 'application/vnd.github+json'}, cache: 'no-store'});
     if (S.tok) chk(r); if (r.status === 404) return {}; if (!r.ok) throw new Error('req ' + r.status);
@@ -1052,7 +1053,7 @@ var SNB = (function(){
   return {config: config, resume: resume, unlock: unlock, forget: forget, asGuest: asGuest, backAdmin: backAdmin, peeking: peeking, index: index, pic: pic, memoGet: memoGet, memoPut: memoPut, dbGet: dbGet, dbPut: dbPut, tokenButton: tokenButton,
     pubGet: pubGet, setPub: setPub, reqGet: reqGet, setReq: setReq,
     expired: function(fn){ onExp = fn; },
-    setPw: setPw, pwCode: pwCode, putEnvelope: putEnvelope, users: users, id: function(){ return S.id; }, role: function(){ return S.role; },
+    setPw: setPw, pwCode: pwCode, putEnvelope: putEnvelope, users: users, id: function(){ return S.id; }, role: function(){ return S.role; }, mo: function(){ return S.mo; },
     canSync: function(){ return S.role === 'admin' && !!S.tok && !!M; }};
 })();
 
@@ -1147,7 +1148,8 @@ var SNB = (function(){
         rvPopAt(x && x.i === i ? {i: i, q: x.q, s: x.s, e: x.e} : {i: i, q: l[3], s: 0, e: l[3].length}, e.clientX, e.clientY, true); });
       row.appendChild(b); row.appendChild(el('div', 'rv-notes')); box.appendChild(row); RV.els.push(b); RV.rows.push(row); rvPaintRow(i); });
     box.scrollTop = 0; }
-  function rvMemoOn(){ var r = SNB.role(); return r === 'review' || r === 'admin'; }
+  // 메모는 작품마다(1.2): mo = {d, x}. d 가 1 이면 x 만 빼고 모두, 0 이면 x 만. mo 가 없으면(감수자로 보기) 모두
+  function rvMemoOn(){ var r = SNB.role(), m = SNB.mo(); return r === 'admin' || (r === 'review' && (!m || (m.x.indexOf(cur.work) >= 0) !== !!m.d)); }
   function rvKey(p){ return 'rvm:' + (SNB.role() === 'admin' ? 'a:' : '') + p.slug + ':' + p.vs.i; }
   function rvGet(p){ rvCarry(p); try { return JSON.parse(load(rvKey(p)) || '[]') || []; } catch(e) { return []; } }
   function rvCarry(p){ var key = rvKey(p); if (RV.carried[key]) return; RV.carried[key] = 1;
